@@ -8,7 +8,7 @@
    Existing listening sessions are not reloaded.
 ===================================================== */
 
-const APP_VERSION = "7.12.2";
+const APP_VERSION = "7.13.0";
 
 const CACHE_NAME = `alatiphy-beta-pwa-${APP_VERSION}`;
 const SONG_CACHE = `alatiphy-songs-pwa-${APP_VERSION}`;
@@ -31,7 +31,12 @@ const ASSETS = [
   "./version.json",
   "./icon-192.png",
   "./icon-512.png",
-  "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css",
+  "./assets/default-cover.png",
+  "./assets/fontawesome/css/all.min.css",
+  "./assets/fontawesome/webfonts/fa-solid-900.woff2",
+  "./assets/fontawesome/webfonts/fa-regular-400.woff2",
+  "./assets/fontawesome/webfonts/fa-brands-400.woff2",
+  "./assets/fontawesome/webfonts/fa-v4compatibility.woff2",
 ];
 
 /* ====================
@@ -45,10 +50,8 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE_NAME)
       .then(async (cache) => {
 
-        // Cache each asset independently so one missing/
-        // failing file (e.g. a wrong path) can't sink the
-        // entire precache and leave the app with ZERO
-        // offline support.
+        // All packaged files, including images and icon fonts, must be saved
+        // before a release is offered as ready for offline use.
         const results = await Promise.allSettled(
           // A new cache must contain the published release, not a still-fresh
           // HTTP-cached script from the previous release.
@@ -56,7 +59,7 @@ self.addEventListener("install", (event) => {
         );
 
         // Never offer an update that is missing the files needed to run the app.
-        const required = ["./", "./index.html", "./app.js", "./updates.js", "./style.css", "./manifest.json", "./version.json"];
+        const required = ASSETS;
         if (results.some((result, i) => result.status === "rejected" && required.includes(ASSETS[i]))) {
           throw new Error("The update could not download all required app files.");
         }
@@ -152,93 +155,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  /* ====================
-     3. FONTS
-     CACHE FIRST
-  ==================== */
-
-  if (request.destination === "font") {
-
-    event.respondWith(
-
-      caches.match(request)
-        .then((cached) => {
-
-          if (cached) {
-            return cached;
-          }
-
-          return fetch(request)
-            .then((response) => {
-
-              if (
-                response &&
-                response.status === 200
-              ) {
-
-                caches.open(CACHE_NAME)
-                  .then((cache) => {
-
-                    cache.put(
-                      request,
-                      response.clone()
-                    );
-                  });
-              }
-
-              return response;
-            });
-        })
-    );
-
-    return;
-  }
-
-  /* ====================
-     3b. IMAGES (covers, icons)
-     CACHE FIRST
-     Handles both same-origin (status 200) and
-     cross-origin/no-cors responses (opaque, status 0)
-     — cover art hosted off-site still gets cached.
-  ==================== */
-
-  if (request.destination === "image") {
-
-    event.respondWith(
-
-      caches.match(request)
-        .then((cached) => {
-
-          if (cached) {
-            return cached;
-          }
-
-          return fetch(request)
-            .then((response) => {
-
-              const isCacheable =
-                response &&
-                (response.status === 200 ||
-                  response.type === "opaque");
-
-              if (isCacheable) {
-
-                caches.open(CACHE_NAME)
-                  .then((cache) => {
-
-                    cache.put(
-                      request,
-                      response.clone()
-                    );
-                  });
-              }
-
-              return response;
-            })
-            .catch(() => cached);
-        })
-    );
-
+  /* Images and fonts are cached before returning their response. The promise
+     given to respondWith keeps these writes alive when the page closes. */
+  if (request.destination === "image" || request.destination === "font") {
+    event.respondWith(cacheVisualAsset(request));
     return;
   }
 
@@ -335,6 +255,28 @@ self.addEventListener("fetch", (event) => {
       })
   );
 });
+
+/* Package artwork is required at install; future/custom images are optional. */
+async function cacheVisualAsset(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  try {
+    const response = await fetch(request);
+    if (response && (response.status === 200 || response.type === "opaque")) {
+      try { await cache.put(request, response.clone()); }
+      catch (error) { console.warn("Could not save visual asset", error); }
+      return response;
+    }
+    if (request.destination !== "image") return response;
+  } catch (error) {
+    if (request.destination !== "image") return Response.error();
+  }
+  // Also works for cross-origin image URLs that were never visited online.
+  const fallback = await cache.match(new URL("./assets/default-cover.png", self.registration.scope).href)
+    || await cache.match(new URL("./icon-192.png", self.registration.scope).href);
+  return fallback || Response.error();
+}
 
 /* ====================
    AUDIO CACHE STRATEGY

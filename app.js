@@ -1,7 +1,7 @@
 (function(){
 
 // Generated from version.json by tools/release.cjs.
-const APP_VERSION = "7.12.2";
+const APP_VERSION = "7.13.0";
 document.documentElement.dataset.appVersion = APP_VERSION;
 const appVersionLabel = document.getElementById("appVersion");
 if (appVersionLabel) appVersionLabel.textContent = `v${APP_VERSION}`;
@@ -177,8 +177,16 @@ applySupporterUI();
 // DATA (SONGS)
 // =======================
 
-const COVER =
-"https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEi0_lQRpa_X50T-4zAAYHZUqeUjqDb-JkeOgmg31u_2Apnsut3Nfe_zrvW1rqOq7aKxEjzgxcv2ndc7CC-Jo_9O0pbmva3vn8N0xqiscfAah_frGjHgAsiSpwJSqnV976_5FtENJDnyuIcSEpW0T-LBQctvRczjy54IvEGCb86MXy2_CVCZphGwj2NjV6uc/s500/AlatiphA_Music_Animation.png";
+const COVER = "assets/default-cover.png";
+const IMAGE_FALLBACK = "icon-192.png";
+
+// An unavailable song image always falls back to packaged artwork.
+document.addEventListener("error", event => {
+  const image = event.target;
+  if (image?.tagName !== "IMG") return;
+  const fallback = new URL(IMAGE_FALLBACK, document.baseURI).href;
+  if (image.src !== fallback) image.src = fallback;
+}, true);
 
 
 const songs = [

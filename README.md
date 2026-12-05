@@ -140,6 +140,15 @@ before a new worker can finish installation.
 
 ### Offline and background playback
 
+Cover artwork, app icons, the Font Awesome stylesheet and its icon fonts are
+bundled locally and required during service worker installation. An update is not
+ready until all of these assets are cached. Image and font responses wait for their
+cache writes to finish; unavailable song images fall back to packaged artwork.
+There is no Blogger or icon-CDN dependency for the offline interface. Run
+`node tools/check-offline-assets.cjs` to verify these paths. As with downloaded
+songs, clearing browser/site data removes offline assets and requires an online
+visit to install them again.
+
 Select songs in Downloads for a queue stored on this device. Saving is confirmed
 only after the IndexedDB transaction commits; partial HTTP responses and empty
 audio blobs are not accepted as offline saves. Both streamed and saved tracks use
