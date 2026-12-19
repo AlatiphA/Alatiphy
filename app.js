@@ -1,7 +1,7 @@
 (function(){
 
 // Generated from version.json by tools/release.cjs.
-const APP_VERSION = "7.13.6";;
+const APP_VERSION = "7.13.7";;
 document.documentElement.dataset.appVersion = APP_VERSION;
 const appVersionLabel = document.getElementById("appVersion");
 if (appVersionLabel) appVersionLabel.textContent = `v${APP_VERSION}`;
@@ -1362,13 +1362,72 @@ DOM.audio.addEventListener("playing", () => {
   playbackStatus(currentUsesLocal ? "Playing from this device" : "Streaming");
 });
 DOM.audio.addEventListener("pause", syncPlaybackUI);
+let pauseRecoverySequence = -1;
+let pauseRecoveryAttempts = 0;
+let pauseRecoveryPending = false;
+
+function recoverUnexpectedPause() {
+  if (!wantsPlayback || updatePlayback || DOM.audio.ended ||
+      !DOM.audio.paused || !loadedSongSrc) return;
+
+  const sequence = loadSequence;
+  if (pauseRecoverySequence !== sequence) {
+    pauseRecoverySequence = sequence;
+    pauseRecoveryAttempts = 0;
+    pauseRecoveryPending = false;
+  }
+
+  // Limit recovery to two attempts for each loaded track.
+  if (pauseRecoveryPending || pauseRecoveryAttempts >= 2) {
+    recordPlaybackDiagnostic("unexpected-pause-recovery-skipped", {
+      reason: pauseRecoveryPending ? "attempt-pending" : "attempt-limit",
+      attempts: pauseRecoveryAttempts
+    });
+    return;
+  }
+
+  pauseRecoveryAttempts += 1;
+  pauseRecoveryPending = true;
+  recordPlaybackDiagnostic("unexpected-pause-recovery-attempt", {
+    attempt: pauseRecoveryAttempts,
+    maxAttempts: 2,
+    recoverySequence: sequence
+  });
+
+  try {
+    Promise.resolve(DOM.audio.play()).then(() => {
+      if (sequence !== loadSequence) return;
+      pauseRecoveryPending = false;
+      recordPlaybackDiagnostic("unexpected-pause-recovery-success", {
+        attempt: pauseRecoveryAttempts
+      });
+    }).catch(err => {
+      pauseRecoveryPending = false;
+      recordPlaybackDiagnostic("unexpected-pause-recovery-failed", {
+        attempt: pauseRecoveryAttempts,
+        errorName: err?.name || "UnknownError",
+        errorMessage: String(err?.message || err || "Playback request rejected")
+      });
+    });
+  } catch (err) {
+    pauseRecoveryPending = false;
+    recordPlaybackDiagnostic("unexpected-pause-recovery-failed", {
+      attempt: pauseRecoveryAttempts,
+      errorName: err?.name || "UnknownError",
+      errorMessage: String(err?.message || err || "Playback request failed")
+    });
+  }
+}
+
 DOM.audio.addEventListener("pause", () => {
+  const unexpected = wantsPlayback && !updatePlayback && !DOM.audio.ended;
   recordPlaybackDiagnostic("audio-pause-event", {
-    unexpected: wantsPlayback && !updatePlayback && !DOM.audio.ended,
+    unexpected,
     updateInProgress: !!updatePlayback
   });
-  if (wantsPlayback && !updatePlayback && !DOM.audio.ended) {
+  if (unexpected) {
     recordPlaybackDiagnostic("unexpected-pause");
+    recoverUnexpectedPause();
   }
 });
 DOM.audio.addEventListener("playing", () => recordPlaybackDiagnostic("playing"));
