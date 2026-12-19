@@ -643,14 +643,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("pagehide", savePlaybackPosition);
-window.addEventListener("pageshow", event => {
-  recordPlaybackDiagnostic("page-show", { persisted: !!event.persisted });
-  if (document.visibilityState === "visible") recoverUnexpectedPause("pageshow");
-});
-document.addEventListener("resume", () => {
-  recordPlaybackDiagnostic("page-resume");
-  if (document.visibilityState === "visible") recoverUnexpectedPause("resume");
-});
+
 
 /* ====== DURATION_KEY - Change if songs change ====== */
 
@@ -1062,8 +1055,14 @@ document.addEventListener("freeze", () => recordPlaybackDiagnostic("page-freeze"
   wantsPlaybackAtFreeze: wantsPlayback,
   mediaSessionAtFreeze: navigator.mediaSession?.playbackState || "none"
 }));
-document.addEventListener("resume", () => recordPlaybackDiagnostic("page-resume"));
-window.addEventListener("pageshow", event => recordPlaybackDiagnostic("page-show", { persisted: !!event.persisted }));
+document.addEventListener("resume", () => {
+  recordPlaybackDiagnostic("page-resume");
+  if (document.visibilityState === "visible") recoverUnexpectedPause("resume");
+});
+window.addEventListener("pageshow", event => {
+  recordPlaybackDiagnostic("page-show", { persisted: !!event.persisted });
+  if (document.visibilityState === "visible") recoverUnexpectedPause("pageshow");
+});
 function hasSavedAudio(entry) {
   return !!(entry && entry.blob instanceof Blob && entry.blob.size > 0);
 }
