@@ -1,7 +1,7 @@
 (function(){
 
 // Generated from version.json by tools/release.cjs.
-const APP_VERSION = "7.13.4";
+const APP_VERSION = "7.13.5";
 document.documentElement.dataset.appVersion = APP_VERSION;
 const appVersionLabel = document.getElementById("appVersion");
 if (appVersionLabel) appVersionLabel.textContent = `v${APP_VERSION}`;
@@ -1050,7 +1050,11 @@ function downloadPlaybackDiagnostics() {
   }
 }
 
-document.addEventListener("freeze", () => recordPlaybackDiagnostic("page-freeze"));
+document.addEventListener("freeze", () => recordPlaybackDiagnostic("page-freeze", {
+  audioPausedAtFreeze: DOM.audio.paused,
+  wantsPlaybackAtFreeze: wantsPlayback,
+  mediaSessionAtFreeze: navigator.mediaSession?.playbackState || "none"
+}));
 document.addEventListener("resume", () => recordPlaybackDiagnostic("page-resume"));
 window.addEventListener("pageshow", event => recordPlaybackDiagnostic("page-show", { persisted: !!event.persisted }));
 function hasSavedAudio(entry) {
@@ -1280,7 +1284,13 @@ function playSong() {
 }
 
 /* ===== PLAY SONG ===== */
-function pauseSong(){
+function pauseSong(source = "unspecified"){
+  recordPlaybackDiagnostic("pause-request", {
+    pauseSource: source,
+    requestedBy: "pauseSong",
+    playbackBeforePause: !DOM.audio.paused && !DOM.audio.ended,
+    wantsPlaybackBeforePause: wantsPlayback
+  });
   wantsPlayback = false;
 
   DOM.audio.pause();
@@ -1323,7 +1333,9 @@ function updateMediaSession() {
     artwork: [{ src: "icon-512.png", sizes: "512x512", type: "image/png" }]
   });
   const actions = {
-    play: playSong, pause: pauseSong, previoustrack: prevSong, nexttrack: nextSong,
+    play: () => { recordPlaybackDiagnostic("media-session-play-action"); return playSong(); },
+    pause: () => { recordPlaybackDiagnostic("media-session-pause-action"); return pauseSong("media-session"); },
+    previoustrack: prevSong, nexttrack: nextSong,
     seekto: details => { if (Number.isFinite(details.seekTime)) DOM.audio.currentTime = Math.max(0, Math.min(details.seekTime, DOM.audio.duration || 0)); },
     seekbackward: details => { DOM.audio.currentTime = Math.max(0, DOM.audio.currentTime - (details.seekOffset || 10)); },
     seekforward: details => { DOM.audio.currentTime = Math.min(DOM.audio.duration || 0, DOM.audio.currentTime + (details.seekOffset || 10)); }
@@ -1340,7 +1352,7 @@ function advanceTrack(direction) {
   const index = getNextIndex(direction);
   if (index === null) {
     if (direction === "next") {
-      pauseSong();
+      pauseSong("playlist-end");
       playbackStatus(navigator.onLine === false ? "End of saved songs. Enable Repeat all to keep listening." : "End of playlist.");
     }
     return Promise.resolve(false);
@@ -1355,6 +1367,10 @@ DOM.audio.addEventListener("playing", () => {
 });
 DOM.audio.addEventListener("pause", syncPlaybackUI);
 DOM.audio.addEventListener("pause", () => {
+  recordPlaybackDiagnostic("audio-pause-event", {
+    unexpected: wantsPlayback && !updatePlayback && !DOM.audio.ended,
+    updateInProgress: !!updatePlayback
+  });
   if (wantsPlayback && !updatePlayback && !DOM.audio.ended) {
     recordPlaybackDiagnostic("unexpected-pause");
   }
@@ -1490,7 +1506,7 @@ div.innerHTML = `
   clearPreload();
   if (STATE.currentIndex === i) {
     // toggle play/pause instead
-    DOM.audio.paused ? playSong() : pauseSong();
+    DOM.audio.paused ? playSong() : pauseSong("song-list-control");
     return;
   }
 
@@ -2367,7 +2383,7 @@ function handleSwipe(timeTaken) {
 // =======================
 
 DOM.playBtn.onclick = () => {
-  DOM.audio.paused ? playSong() : pauseSong();
+  DOM.audio.paused ? playSong() : pauseSong("player-button");
 };
 
 // On-screen and lock-screen buttons share one playback queue.
