@@ -8,7 +8,7 @@
    Existing listening sessions are not reloaded.
 ===================================================== */
 
-const APP_VERSION = "7.13.8";
+const APP_VERSION = "7.13.9";
 
 const CACHE_NAME = `alatiphy-beta-pwa-${APP_VERSION}`;
 const SONG_CACHE = `alatiphy-songs-pwa-${APP_VERSION}`;
@@ -135,6 +135,16 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
     );
 
+    return;
+  }
+
+  /* Cross-origin songs (Archive.org) are opaque and cannot be cached here.
+     Let the browser stream them directly. A service worker relaying the stream
+     may be suspended while the screen is locked and interrupt playback. */
+  if (
+    request.destination === "audio" &&
+    url.origin !== self.location.origin
+  ) {
     return;
   }
 
