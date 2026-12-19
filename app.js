@@ -1981,10 +1981,16 @@ function showAbout() {
           <a href="mailto:alatipha@ymail.com">Get in touch <i class="fa-regular fa-envelope" aria-hidden="true"></i></a>
         </div>
       </section>
+      <section class="about-card playback-diagnostics-card" aria-labelledby="playback-diagnostics-heading">
+        <h2 id="playback-diagnostics-heading">Playback diagnostics</h2>
+        <p>After playback stops with the screen locked, reopen Alatiphy and copy the diagnostic log.</p>
+        <button type="button" id="copyPlaybackDiagnostics" class="playback-diagnostics-btn">Copy playback diagnostics</button>
+      </section>
       <footer class="about-copyright">&copy; 2026 AlatiphA. All rights reserved.</footer>
     </section>`;
   document.getElementById("about-update-slot").appendChild(document.getElementById("app-updates"));
   document.getElementById("about-open-faq").onclick = () => document.getElementById("faq-link").click();
+  document.getElementById("copyPlaybackDiagnostics").onclick = copyPlaybackDiagnostics;
 }
 
 
