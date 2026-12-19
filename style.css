@@ -1009,3 +1009,6 @@ box-shadow:
 #playback-status { font-size: 11px; line-height: 1.4; margin: 3px 0; opacity: .8; }
 #playback-status:empty { display: none; }
 .player.mini #playback-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+.playback-diagnostics-btn{border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:transparent;color:var(--text);font:inherit;font-size:11px;cursor:pointer}.playback-diagnostics-btn:active{background:rgba(201,164,127,0.18)}.playback-diagnostics-help{max-width:230px;color:var(--text);opacity:.65;font-size:10px;line-height:1.4}
