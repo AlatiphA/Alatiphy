@@ -1,7 +1,7 @@
 (function(){
 
 // Generated from version.json by tools/release.cjs.
-const APP_VERSION = "7.13.1";
+const APP_VERSION = "7.13.2";
 document.documentElement.dataset.appVersion = APP_VERSION;
 const appVersionLabel = document.getElementById("appVersion");
 if (appVersionLabel) appVersionLabel.textContent = `v${APP_VERSION}`;
@@ -973,24 +973,55 @@ function playbackStatus(message) {
 const PLAYBACK_DIAGNOSTICS_KEY = "alatiphy_playback_diagnostics_v1";
 function recordPlaybackDiagnostic(type, details = {}) {
   try {
-    const entries = JSON.parse(localStorage.getItem(PLAYBACK_DIAGNOSTICS_KEY) || "[]");
+    let entries = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(PLAYBACK_DIAGNOSTICS_KEY) || "[]");
+      if (Array.isArray(saved)) entries = saved;
+    } catch (_) {}
+    const audio = DOM.audio;
     entries.push({
-      type,
-      at: new Date().toISOString(),
+      type, at: new Date().toISOString(), version: APP_VERSION,
       track: STATE.songs[STATE.currentIndex]?.title || "Unknown",
       src: loadedSongSrc || "",
-      time: Number.isFinite(DOM.audio.currentTime) ? DOM.audio.currentTime : null,
-      paused: !!DOM.audio.paused,
-      ended: !!DOM.audio.ended,
+      time: Number.isFinite(audio.currentTime) ? Number(audio.currentTime.toFixed(2)) : null,
+      duration: Number.isFinite(audio.duration) ? Number(audio.duration.toFixed(2)) : null,
+      paused: !!audio.paused, ended: !!audio.ended,
+      readyState: audio.readyState, networkState: audio.networkState,
       visibility: document.visibilityState || "unknown",
-      wantsPlayback,
+      online: navigator.onLine !== false, wantsPlayback,
+      mediaSessionState: navigator.mediaSession?.playbackState || "none",
       ...details
     });
-    localStorage.setItem(PLAYBACK_DIAGNOSTICS_KEY, JSON.stringify(entries.slice(-60)));
-  } catch (err) {
-    console.debug("Playback diagnostic could not be saved", err);
-  }
+    localStorage.setItem(PLAYBACK_DIAGNOSTICS_KEY, JSON.stringify(entries.slice(-120)));
+  } catch (err) { console.debug("Playback diagnostic could not be saved", err); }
 }
+function copyPlaybackDiagnostics() {
+  let report;
+  try {
+    const events = JSON.parse(localStorage.getItem(PLAYBACK_DIAGNOSTICS_KEY) || "[]");
+    report = JSON.stringify({
+      app: "Alatiphy", version: APP_VERSION, exportedAt: new Date().toISOString(),
+      userAgent: navigator.userAgent,
+      standalone: window.matchMedia?.("(display-mode: standalone)")?.matches || navigator.standalone === true,
+      eventCount: Array.isArray(events) ? events.length : 0,
+      events: Array.isArray(events) ? events : []
+    }, null, 2);
+  } catch (err) { report = JSON.stringify({ error: "Could not read playback diagnostics", message: String(err) }); }
+  const button = document.getElementById("copyPlaybackDiagnostics");
+  const showResult = message => {
+    if (!button) return;
+    const original = button.textContent;
+    button.textContent = message;
+    setTimeout(() => { button.textContent = original; }, 2500);
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(report).then(() => showResult("Diagnostics copied"))
+      .catch(() => { if (window.prompt) window.prompt("Copy playback diagnostics:", report); });
+  } else if (window.prompt) window.prompt("Copy playback diagnostics:", report);
+}
+document.addEventListener("freeze", () => recordPlaybackDiagnostic("page-freeze"));
+document.addEventListener("resume", () => recordPlaybackDiagnostic("page-resume"));
+window.addEventListener("pageshow", event => recordPlaybackDiagnostic("page-show", { persisted: !!event.persisted }));
 function hasSavedAudio(entry) {
   return !!(entry && entry.blob instanceof Blob && entry.blob.size > 0);
 }
@@ -1283,6 +1314,7 @@ function advanceTrack(direction) {
     }
     return Promise.resolve(false);
   }
+  recordPlaybackDiagnostic("track-transition", { direction, nextIndex: index });
   return startTrack(index);
 }
 DOM.audio.addEventListener("playing", () => {
@@ -2322,6 +2354,7 @@ DOM.audio.addEventListener("timeupdate", updateTime);
 
 // Track transitions issue play immediately, without waiting on UI work or timers.
 DOM.audio.addEventListener("ended", () => {
+  recordPlaybackDiagnostic("track-ended");
   if (STATE.repeat === "one") {
     DOM.audio.currentTime = 0;
     playSong();
@@ -2697,6 +2730,8 @@ DOM.menuShare.onclick = async () => {
 
   
 // =======================
+document.getElementById("copyPlaybackDiagnostics")?.addEventListener("click", copyPlaybackDiagnostics);
+
 // INIT
 // =======================
 
