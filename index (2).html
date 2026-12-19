@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
+
+<title>Alatiphy</title>
+
+<link rel="stylesheet"
+href="assets/fontawesome/css/all.min.css"/>
+
+<!-- Android -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#956433">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<!-- iPhone -->
+<meta name="apple-mobile-web-app-capable"
+content="yes">
+
+<meta name="apple-mobile-web-app-status-bar-style"
+content="black-translucent">
+
+
+  <link rel="preload"
+        as="image"
+        href="assets/default-cover.png">
+
+<link rel="stylesheet" href="style.css">
+<style>
+  /* Hide UI until app.js marks it ready */
+  body:not(.app-ready) .app,
+  body:not(.app-ready) .player { visibility: hidden; }
+</style>
+
+<script>
+  // Apply saved theme immediately to avoid flash of wrong theme
+  (function() {
+    var mode = localStorage.getItem("alatipha_theme") || "auto";
+    var isDark = mode === "dark" ||
+      (mode === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) document.documentElement.classList.add("theme-dark-pending");
+  })();
+</script>
+
+</head>
+<body>
+<div id="menu-overlay" class="menu-overlay"></div>
+
+<div id="side-menu" class="side-menu">
+  <div class="menu-content">
+
+    <h3>Alatiphy</h3>
+
+    <button class="menu-item" data-view="home"><i class="fas fa-house"></i> Home</button>
+    <button class="menu-item" data-view="favorites"><i class="fas fa-heart"></i> Favorites</button>
+    <button class="menu-item" data-view="downloads"><i class="fas fa-download"></i> Downloads</button>
+    <button class="menu-item" data-view="about"><i class="fas fa-circle-info"></i> About</button>
+
+    <div class="theme-switcher">
+      <span class="theme-label">Theme</span>
+      <div class="theme-options">
+        <button class="theme-btn" data-theme="auto" title="Auto"><i class="fas fa-circle-half-stroke"></i></button>
+        <button class="theme-btn" data-theme="light" title="Light"><i class="fas fa-sun"></i></button>
+        <button class="theme-btn" data-theme="dark" title="Dark"><i class="fas fa-moon"></i></button>
+      </div>
+    </div>
+
+
+
+    <div class="clear-data-section">
+      <button class="clear-data-btn" id="clear-data-btn">
+        <i class="fas fa-trash"></i> Clear Data
+      </button>
+    </div>
+
+  </div>
+
+
+<!-- MOMO SUPPORT -->
+  <div class="momoSection" id="momoSection">
+
+    <div class="momoTitle">
+      <i class="fa-solid fa-heart"></i> Support AlatiphA
+    </div>
+
+    <p class="momoDesc">
+      Built with love. Consider buying me a tip.
+    </p>
+
+    <div class="momoCard">
+
+      <div class="momoCardLeft">
+        <div class="momoNetwork">
+          <i class="fa-solid fa-mobile-screen-button"></i> MTN MoMo
+        </div>
+        <div class="momoNumber">0243443688</div>
+        <div class="momoName">Name: Abdul-Latif Ahmed</div>
+      </div>
+
+      <button class="momoCopyBtn" id="momoCopyBtn" onclick="
+        navigator.clipboard.writeText('0243443688').then(function() {
+          var btn = document.getElementById('momoCopyBtn');
+          btn.textContent = 'Copied!';
+          setTimeout(function() { btn.textContent = 'Copy Number'; }, 2000);
+        });
+      ">
+        Copy Number
+      </button>
+
+    </div>
+
+    <button class="supporterKeyLink" id="supporterKeyLink">
+      Already supported? Enter your key
+    </button>
+
+  </div>
+
+  <!-- SUPPORTER THANK YOU (shown after valid key) -->
+  <div class="supporterThanks" id="supporterThanks" style="display:none">
+    <i class="fa-solid fa-circle-check"></i>
+    <span>Thank you for supporting AlatiphA!</span>
+  </div>
+
+<!-- ABOUT - change version -->
+
+  <div class="aboutSection">
+    <img
+      src="icon-192.png"
+      alt="Alatiphy Icon"
+      class="aboutIcon"
+    >
+    <div class="aboutText">
+      <strong>Alatiphy β - AlatiphA Music</strong><br>
+      ©️ 2026 | All Rights Reserved | <span id="appVersion">v7.13.10</span><br>
+      Developed by Abdul-Latif Ahmed [AlatiphA]<br>
+      <a href="#faq" id="faq-link" style="color:var(--accent);text-decoration:none;">
+        <i class="fa-solid fa-circle-question"></i> FAQ
+      </a>
+    </div>
+    <button type="button" id="copyPlaybackDiagnostics" class="playback-diagnostics-btn">Copy playback diagnostics</button>
+    <small class="playback-diagnostics-help">After playback stops with the screen locked, reopen Alatiphy and copy the log.</small>
+  </div>
+</div>
+
+<div class="app">
+  <div class="app-header">
+    <h2>
+    <i id="menu-toggle" class="fas fa-bars"></i>
+    Alatiphy
+  </h2>
+
+    <div class="search-container">
+      <input type="text" id="search" placeholder="Search music...">
+      <button id="clear-search" class="clear-btn"><i class="fas fa-times"></i></button>
+    </div>
+
+  <div class="filter-tabs">
+
+  <button class="tab-btn active"
+  data-playlist="all">
+  All Songs
+  </button>
+
+  <button class="tab-btn"
+  data-playlist="recentlyadded">
+  Recently Added 
+  </button>
+
+  <button class="tab-btn"
+  data-playlist="rap">
+  Rap
+  </button>
+
+  <button class="tab-btn"
+  data-playlist="rnb">
+  R&B
+  </button>
+
+  <button class="tab-btn"
+  data-playlist="remix">
+  Remix
+  </button>
+
+  <button class="tab-btn"
+  data-playlist="afrobeats">
+  Afrobeats
+  </button>
+
+  <button id="tab-favorites"
+  class="tab-btn">
+  <i class="fas fa-heart"></i>
+  Favorites
+  </button>
+
+  </div>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<div class="player">
+  <img id="cover" src="assets/default-cover.png" alt="cover" />
+  
+  <div class="info">
+    <div id="title">No song selected</div>
+    <div id="time">0:00 / 0:00</div>
+    <div id="playback-status" role="status" aria-live="polite"></div>
+    <div class="bar" id="bar">
+      <div id="progress"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+      <button id="shuffle"><i class="fas fa-random"></i></button>
+      
+    <button id="prev"><i class="fas fa-backward"></i></button>
+    <button id="play" class="play-btn"><i class="fas fa-play"></i></button>
+    <button id="next"><i class="fas fa-forward"></i></button>
+
+    <button id="repeat"><i class="fas fa-redo"></i></button>
+    <input id="volume" type="range" min="0" max="1" step="0.01" value="1">
+    <button id="mute"><i class="fas fa-volume-up"></i></button>
+    <button id="menu-btn"><i class="fas fa-ellipsis-v"></i></button>
+      <button id="collapse-btn"><i class="fas fa-chevron-down"></i></button>
+  </div>
+
+    <div id="menu" class="menu-popup">
+    <button id="menu-download"><i class="fas fa-download"></i> Download</button>
+    <button id="menu-share"><i class="fas fa-share-alt"></i> Share</button>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+</div>
+
+
+<!-- SUPPORTER KEY MODAL -->
+<div id="supporterKeyModal" class="supporterKeyModal">
+  <div class="supporterKeyBox">
+    <div class="supporterKeyHeader">
+      <span>Enter Supporter Key</span>
+      <button id="supporterKeyClose" aria-label="Close">✕</button>
+    </div>
+    <input
+      type="text"
+      id="supporterKeyInput"
+      placeholder="e.g. ALATIPHYMUSIC-XXXX-XXXX"
+      autocomplete="off"
+      autocapitalize="characters"
+    />
+    <button id="supporterKeySubmit">Activate</button>
+    <p id="supporterKeyError" class="supporterKeyError"></p>
+  </div>
+</div>
+
+<template id="faq-template">
+<style>
+.faq-inline * { margin: 0; padding: 0; box-sizing: border-box; }
+.faq-inline, .faq-inline {
+      font-family: Arial, sans-serif;
+      min-height: 100%;
+    }
+.faq-inline {
+      background: #f5f5f5;
+      color: #111111;
+      --bg: #f5f5f5;
+      --text: #111111;
+      --surface: #ffffff;
+      --border: #dddddd;
+      --accent: #956433;
+    }
+body.theme-dark .faq-inline {
+      background: #111111;
+      color: #eeeeee;
+      --bg: #111111;
+      --text: #eeeeee;
+      --surface: #1e1e1e;
+      --border: #333333;
+      --accent: #5aa3f0;
+    }
+.faq-inline .faqHeader {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+.faq-inline .backLink {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+.faq-inline .backLink span {
+      font-size: 14px;
+      font-weight: 600;
+    }
+.faq-inline .faqHeaderTitle {
+      font-size: 16px;
+      font-weight: 700;
+      flex: 1;
+      text-align: center;
+    }
+.faq-inline .themeToggle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+.faq-inline .faqHero {
+      text-align: center;
+      padding: 32px 20px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+.faq-inline .faqHero img {
+      width: 72px;
+      height: 72px;
+      border-radius: 16px;
+      margin-bottom: 12px;
+    }
+.faq-inline .faqHero h1 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+.faq-inline .faqHero p {
+      font-size: 13px;
+      opacity: 0.6;
+    }
+.faq-inline .faqContent {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+.faq-inline .faqSection {
+      margin-bottom: 28px;
+    }
+.faq-inline .faqSectionTitle {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+.faq-inline .faqItem {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+.faq-inline .faqQuestion {
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      background: none;
+      border: none;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+.faq-inline .faqQuestion .icon {
+      flex-shrink: 0;
+      font-size: 12px;
+      opacity: 0.5;
+      transition: transform 0.2s ease;
+    }
+.faq-inline .faqItem.open .faqQuestion .icon {
+      transform: rotate(180deg);
+    }
+.faq-inline .faqAnswer {
+      display: none;
+      padding: 0 16px 14px;
+      font-size: 13px;
+      line-height: 1.7;
+      opacity: 0.85;
+    }
+.faq-inline .faqItem.open .faqAnswer {
+      display: block;
+    }
+.faq-inline .supportBox {
+      background: var(--surface);
+      border: 1px solid rgba(255,196,0,0.3);
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 8px;
+    }
+.faq-inline .supportBox .momoNetwork {
+      font-size: 11px;
+      font-weight: 700;
+      color: #ffcc00;
+      margin-bottom: 4px;
+    }
+.faq-inline .supportBox .momoNumber {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      margin-bottom: 2px;
+    }
+.faq-inline .supportBox .momoName {
+      font-size: 12px;
+      opacity: 0.6;
+      margin-bottom: 10px;
+    }
+.faq-inline .copyBtn {
+      background: #ffcc00;
+      color: #111;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+.faq-inline .copyBtn:active { opacity: 0.8; }
+.faq-inline .faqFooter {
+      text-align: center;
+      padding: 20px 16px;
+      font-size: 11px;
+      opacity: 0.4;
+      border-top: 1px solid var(--border);
+    }
+
+
+.faq-inline { min-height: 100%; }
+</style>
+<section class="faq-inline" aria-label="Help and FAQ">
+
+  <!-- HEADER -->
+  <div class="faqHeader">
+    <a href="#" class="backLink">
+      <i class="fa-solid fa-arrow-left"></i>
+      <span>App</span>
+    </a>
+    <div class="faqHeaderTitle">Help & FAQ</div>
+    <button class="themeToggle" id="faq-theme-toggle" aria-label="Toggle theme">
+      <i class="fa-solid fa-moon"></i>
+    </button>
+  </div>
+
+  <!-- HERO -->
+  <div class="faqHero">
+    <img src="icon-192.png" alt="Alatiphy" />
+    <h1>Alatiphy</h1>
+    <p>Frequently Asked Questions</p>
+  </div>
+
+  <!-- FAQ CONTENT -->
+  <div class="faqContent">
+
+    <!-- GETTING STARTED -->
+    <div class="faqSection">
+      <div class="faqSectionTitle">Getting Started</div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          What is Alatiphy?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Alatiphy is a free progressive web app (PWA) for streaming and downloading AlatiphA's original music, covering Rap, R&amp;B, Remix, and Afrobeats tracks.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          How do I install the app?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Visit the app link in your browser and wait for the install prompt, then tap <strong>Install</strong>. If the prompt doesn't appear, tap the 3 dots in your browser and select <strong>Add to Home Screen</strong>. On iPhone, tap the Share button then <strong>Add to Home Screen</strong>.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          Does the app work without internet?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Yes. Every song you play while online is automatically saved in the background, so it'll play offline next time too — no need to download it first. The app itself also loads offline once installed.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- PLAYBACK -->
+    <div class="faqSection">
+      <div class="faqSectionTitle">Playback</div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          How do Repeat and Shuffle work?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          <strong>Repeat Off</strong> plays through the playlist once and stops. <strong>Repeat One</strong> loops the current track. <strong>Repeat All</strong> loops the whole playlist. <strong>Shuffle</strong> picks the next track at random without repeating the current one.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          Will Alatiphy remember what I was listening to?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Yes. The last played track, playback position, volume, and mute state are all saved automatically and restored the next time you open the app.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          Can I use swipe gestures?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          On mobile you can swipe left or right on the player to skip tracks, swipe down to collapse into the mini player, and swipe up to expand it again.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- SONGS & SEARCH -->
+    <div class="faqSection">
+      <div class="faqSectionTitle">Songs, Playlists &amp; Search</div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          How are songs organized?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Use the filter tabs to browse <strong>All Songs</strong>, <strong>Recently Added</strong>, <strong>Rap</strong>, <strong>R&amp;B</strong>, <strong>Remix</strong>, or <strong>Afrobeats</strong>. There's also a dedicated <strong>Favorites</strong> tab.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          How do I save a song as a favorite?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Tap the heart icon next to a song. It's saved to your Favorites list and stays available across sessions.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          How does search work?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Typing in the search box filters the current playlist live as you type. The currently playing track always stays visible, and the clear button instantly resets your search.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- DOWNLOADS & SHARING -->
+    <div class="faqSection">
+      <div class="faqSectionTitle">Downloads &amp; Sharing</div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          What's the difference between playing a song and downloading it?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Any song you play while online is automatically saved in the background for offline playback inside the app — no indicator, no extra storage used on your device. Tapping <strong>Download</strong> goes a step further: it saves an actual <strong>.mp3 file</strong> to your device's Downloads folder and marks the song with a <strong>⬇</strong> indicator.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          How do I download a song for offline listening?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Open the player menu (the three-dot icon) and tap <strong>Download</strong>. The song is saved as a real file on your device and appears in the <strong>Downloads</strong> view in the sidebar.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          How do I share a song?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Open the player menu and tap <strong>Share</strong>. On supported devices this uses your phone's native share sheet; on desktop browsers it copies a link instead.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- APPEARANCE -->
+    <div class="faqSection">
+      <div class="faqSectionTitle">Appearance</div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          Can I change the app's theme?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Yes. Open the side menu and choose <strong>Auto</strong>, <strong>Light</strong>, or <strong>Dark</strong> under the Theme switcher. Auto follows your system's preference automatically.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TROUBLESHOOTING -->
+    <div class="faqSection">
+      <div class="faqSectionTitle">Troubleshooting</div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          A song is not playing or downloading. What do I do?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Make sure you have a stable internet connection the first time you play or download a song — after that first play, it should also work offline. If the problem persists, tap <strong>Clear Data</strong> in the side menu to reset app data, then reopen with internet on.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          What does the Clear Data button do?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          It resets all app data, including downloaded songs, favorites, playback history, and cached files. Use it only if the app is misbehaving. You will need internet to redownload songs after clearing.
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          The app is stuck or not responding. What should I do?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Close the app completely and reopen it. If it still doesn't work, tap <strong>Clear Data</strong> in the side menu, then reopen with internet on.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- SUPPORT -->
+    <div class="faqSection">
+      <div class="faqSectionTitle">Support the Developer</div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          Is Alatiphy free?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Yes, completely free with no ads. If you enjoy the music, consider sending a small tip to support continued development.
+        </div>
+      </div>
+
+      <div class="faqItem open">
+        <button class="faqQuestion">
+          How can I support the developer?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Send a tip via MTN Mobile Money:
+          <div class="supportBox" style="margin-top:10px">
+            <div class="momoNetwork"><i class="fa-solid fa-mobile-screen-button"></i> MTN MoMo</div>
+            <div class="momoNumber">0243443688</div>
+            <div class="momoName">Name: Abdul-Latif Ahmed</div>
+            <button class="copyBtn" id="faq-copy-btn">Copy Number</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="faqItem">
+        <button class="faqQuestion">
+          Who developed Alatiphy?
+          <i class="fa-solid fa-chevron-down icon"></i>
+        </button>
+        <div class="faqAnswer">
+          Alatiphy was developed independently by <strong>Abdul-Latif Ahmed (AlatiphA)</strong>, a Ghanaian developer passionate about education, politics, music and technology. You can find his blog at
+          <a href="https://alatipha.blogspot.com" target="_blank" rel="noopener" style="color:var(--accent);">alatipha.blogspot.com</a>.
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- FOOTER -->
+  <div class="faqFooter">
+    Alatiphy &copy; 2026 · Developed by Abdul-Latif Ahmed (AlatiphA)
+  </div>
+
+  </section>
+</template>
+
+<div id="about-update-storage" hidden>
+    <section id="app-updates" class="app-updates about-card" aria-labelledby="updates-heading">
+      <strong id="updates-heading">App updates</strong>
+      <p id="update-status" role="status" aria-live="polite">Preparing update checks…</p>
+      <div class="about-update-actions">
+      <button id="check-updates" type="button" disabled>Check for updates</button>
+      <button id="install-update" type="button" hidden>Install update</button>
+      </div>
+    </section>
+</div>
+
+<script src="app.js" defer></script>
+<script src="updates.js" defer></script>
+<script src="install.js" defer></script>
+
+</body>  
+</html>
