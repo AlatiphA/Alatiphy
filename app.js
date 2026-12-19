@@ -1,7 +1,7 @@
 (function(){
 
 // Generated from version.json by tools/release.cjs.
-const APP_VERSION = "7.13.9";
+const APP_VERSION = "7.13.10";
 document.documentElement.dataset.appVersion = APP_VERSION;
 const appVersionLabel = document.getElementById("appVersion");
 if (appVersionLabel) appVersionLabel.textContent = `v${APP_VERSION}`;
@@ -631,7 +631,7 @@ document.addEventListener("visibilitychange", () => {
     savePlaybackPosition();
     // Release the secondary preload request before Android backgrounds the PWA.
     // The active DOM.audio element is deliberately left untouched.
-    clearPreload();
+    releasePreloadBuffer();
     recordPlaybackDiagnostic("page-hidden");
   } else {
     recordPlaybackDiagnostic("page-visible");
@@ -1075,6 +1075,14 @@ function getPlaybackPlaylist() {
     : getCurrentPlaylist();
   return navigator.onLine === false ? queue.filter(item => isOfflineAvailable(item.index)) : queue;
 }
+function releasePreloadBuffer() {
+  STATE.nextBufferAudio.removeAttribute("src");
+  STATE.nextBufferAudio.load();
+  if (preparedTrack?.blobURL) {
+    URL.revokeObjectURL(preparedTrack.blobURL);
+    preparedTrack.blobURL = null;
+  }
+}
 function clearPreload() {
   STATE.nextBufferAudio.removeAttribute("src");
   STATE.nextBufferAudio.load();
@@ -1167,10 +1175,16 @@ async function startTrack(index, resumeTime = 0) {
 }
 
 /* ===== SILENT BACKGROUND CACHE ===== */
-async function silentCacheSong(song) {
+// Upcoming songs are saved on the device while the app is active, so a track
+// change under a locked screen plays from local storage instead of a new
+// network stream that Android throttles in the background.
+async function silentCacheSong(song, ahead = false) {
 
-  // Do not run background fetch/IndexedDB work while Android has hidden the PWA.
-  if (document.visibilityState === "hidden") return;
+  if (navigator.onLine === false) return;
+
+  // A hidden page must not start a fetch that competes with the live stream.
+  // Upcoming songs are still allowed, and so is any fetch while playing locally.
+  if (document.visibilityState === "hidden" && !ahead && !currentUsesLocal) return;
 
   // skip if already downloaded
   if (hasSavedAudio(STATE.downloadedSongs[song.src])) return;
@@ -1183,16 +1197,20 @@ async function silentCacheSong(song) {
       return;
     }
 
+    recordPlaybackDiagnostic("cache-start", { cacheTrack: song.title, ahead });
+
     const response = await fetch(song.src, {
       mode: "cors",
       cache: "no-cache"
     });
 
-    if (response.status !== 200) return;
-    if (document.visibilityState === "hidden") return;
+    if (response.status !== 200) {
+      recordPlaybackDiagnostic("cache-failed", { cacheTrack: song.title, reason: "status " + response.status });
+      return;
+    }
 
     // bail if user skipped away from this song while fetching
-    if (STATE.songs[STATE.currentIndex] !== song) return;
+    if (!ahead && STATE.songs[STATE.currentIndex] !== song) return;
 
     const contentType =
       response.headers.get("content-type") || "";
@@ -1200,10 +1218,16 @@ async function silentCacheSong(song) {
     if (
       !contentType.includes("audio") &&
       !contentType.includes("mpeg")
-    ) return;
+    ) {
+      recordPlaybackDiagnostic("cache-failed", { cacheTrack: song.title, reason: "content-type " + contentType });
+      return;
+    }
 
     const blob = await response.blob();
-    if (!blob || blob.size === 0 || document.visibilityState === "hidden") return;
+    if (!blob || blob.size === 0) {
+      recordPlaybackDiagnostic("cache-failed", { cacheTrack: song.title, reason: "empty" });
+      return;
+    }
 
     await saveSongToDB({
       id: song.src,
@@ -1218,10 +1242,57 @@ async function silentCacheSong(song) {
 
     // no indicator/UI refresh needed — silent cache stays invisible
     console.log("Auto-cached:", song.title);
+    recordPlaybackDiagnostic("cache-saved", { cacheTrack: song.title, bytes: blob.size });
 
   } catch (err) {
     // silent — never interrupt playback
     console.warn("Silent cache failed:", song.title, err);
+    recordPlaybackDiagnostic("cache-failed", {
+      cacheTrack: song.title,
+      reason: (err?.name || "Error") + ": " + (err?.message || "")
+    });
+  }
+}
+
+function getUpcomingIndexes(limit) {
+  if (STATE.repeat === "one") return [];
+  if (STATE.shuffle) return preparedTrack ? [preparedTrack.index] : [];
+  const playlist = getPlaybackPlaylist();
+  if (!playlist.length) return [];
+  const position = playlist.findIndex(item => item.index === STATE.currentIndex);
+  const result = [];
+  for (let step = 1; step <= limit; step++) {
+    let next = position + step;
+    if (next >= playlist.length) {
+      if (STATE.repeat !== "all") break;
+      next %= playlist.length;
+    }
+    const index = playlist[next].index;
+    if (index !== STATE.currentIndex && !result.includes(index)) result.push(index);
+  }
+  return result;
+}
+
+let cacheAheadRunning = false;
+let cacheAheadAgain = false;
+async function cacheAheadTracks() {
+  if (cacheAheadRunning) { cacheAheadAgain = true; return; }
+  cacheAheadRunning = true;
+  try {
+    do {
+      cacheAheadAgain = false;
+      const startIndex = STATE.currentIndex;
+      for (const index of getUpcomingIndexes(3)) {
+        if (STATE.currentIndex !== startIndex) break;
+        const song = STATE.songs[index];
+        if (song) await silentCacheSong(song, true);
+      }
+      // The current song is already streaming, so it is saved last.
+      const current = STATE.songs[startIndex];
+      if (current && STATE.currentIndex === startIndex) await silentCacheSong(current);
+    } while (cacheAheadAgain);
+  } finally {
+    cacheAheadRunning = false;
   }
 }
 
@@ -1264,10 +1335,8 @@ function playSong() {
       if (song) {
         setTimeout(() => {
           // bail if user has since skipped to a different track
-          if (STATE.songs[STATE.currentIndex] === song) {
-            silentCacheSong(song);
-          }
-        }, 5000);
+          if (STATE.songs[STATE.currentIndex] === song) cacheAheadTracks();
+        }, 1500);
       }
     })
 
@@ -1394,6 +1463,15 @@ function recoverUnexpectedPause(trigger = "pause-event") {
     pauseRecoverySequence = sequence;
     pauseRecoveryAttempts = 0;
     pauseRecoveryPending = false;
+  }
+
+  // A failed stream has no source left to resume. Reload it once the page is
+  // visible again (never while hidden, where the request would fail again).
+  if ((DOM.audio.error || DOM.audio.networkState === 3) &&
+      document.visibilityState === "visible" && trigger !== "pause-event") {
+    recordPlaybackDiagnostic("dead-source-reload", { trigger });
+    startTrack(STATE.currentIndex, DOM.audio.currentTime);
+    return;
   }
 
   // Keep recovery bounded per loaded track. Lifecycle events provide
