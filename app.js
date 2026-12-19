@@ -1,7 +1,7 @@
 (function(){
 
 // Generated from version.json by tools/release.cjs.
-const APP_VERSION = "7.13.7";;
+const APP_VERSION = "7.13.8";
 document.documentElement.dataset.appVersion = APP_VERSION;
 const appVersionLabel = document.getElementById("appVersion");
 if (appVersionLabel) appVersionLabel.textContent = `v${APP_VERSION}`;
@@ -635,11 +635,22 @@ document.addEventListener("visibilitychange", () => {
     recordPlaybackDiagnostic("page-hidden");
   } else {
     recordPlaybackDiagnostic("page-visible");
+    // If Android paused the media while the PWA was backgrounded, retry
+    // only when playback was still wanted by the user.
+    recoverUnexpectedPause("visibility-visible");
     // Re-prepare the next track only after the PWA is active again.
     if (wantsPlayback && !DOM.audio.paused && !DOM.audio.ended) preloadNextTrack();
   }
 });
 window.addEventListener("pagehide", savePlaybackPosition);
+window.addEventListener("pageshow", event => {
+  recordPlaybackDiagnostic("page-show", { persisted: !!event.persisted });
+  if (document.visibilityState === "visible") recoverUnexpectedPause("pageshow");
+});
+document.addEventListener("resume", () => {
+  recordPlaybackDiagnostic("page-resume");
+  if (document.visibilityState === "visible") recoverUnexpectedPause("resume");
+});
 
 /* ====== DURATION_KEY - Change if songs change ====== */
 
@@ -1263,6 +1274,15 @@ function playSong() {
 
     .catch(err => {
       if (sequence !== loadSequence || err.name === "AbortError") return false;
+      recordPlaybackDiagnostic("play-request-failed", {
+        errorName: err?.name || "UnknownError",
+        errorMessage: String(err?.message || err || "Playback request rejected"),
+        visibility: document.visibilityState,
+        currentTime: DOM.audio.currentTime,
+        readyState: DOM.audio.readyState,
+        networkState: DOM.audio.networkState,
+        wantsPlayback
+      });
       playbackStatus(err.name === "NotAllowedError"
         ? "Tap Play to continue. Your browser paused automatic playback."
         : "Playback stopped. Check your connection or choose a saved song in Downloads.");
@@ -1366,7 +1386,7 @@ let pauseRecoverySequence = -1;
 let pauseRecoveryAttempts = 0;
 let pauseRecoveryPending = false;
 
-function recoverUnexpectedPause() {
+function recoverUnexpectedPause(trigger = "pause-event") {
   if (!wantsPlayback || updatePlayback || DOM.audio.ended ||
       !DOM.audio.paused || !loadedSongSrc) return;
 
@@ -1377,11 +1397,15 @@ function recoverUnexpectedPause() {
     pauseRecoveryPending = false;
   }
 
-  // Limit recovery to two attempts for each loaded track.
-  if (pauseRecoveryPending || pauseRecoveryAttempts >= 2) {
+  // Keep recovery bounded per loaded track. Lifecycle events provide
+  // another opportunity after Android brings the PWA back to the foreground.
+  const maxAttempts = 4;
+  if (pauseRecoveryPending || pauseRecoveryAttempts >= maxAttempts) {
     recordPlaybackDiagnostic("unexpected-pause-recovery-skipped", {
+      trigger,
       reason: pauseRecoveryPending ? "attempt-pending" : "attempt-limit",
-      attempts: pauseRecoveryAttempts
+      attempts: pauseRecoveryAttempts,
+      maxAttempts
     });
     return;
   }
@@ -1389,32 +1413,44 @@ function recoverUnexpectedPause() {
   pauseRecoveryAttempts += 1;
   pauseRecoveryPending = true;
   recordPlaybackDiagnostic("unexpected-pause-recovery-attempt", {
+    trigger,
     attempt: pauseRecoveryAttempts,
-    maxAttempts: 2,
-    recoverySequence: sequence
+    maxAttempts,
+    recoverySequence: sequence,
+    visibility: document.visibilityState
   });
+
+  const clearPending = () => {
+    if (sequence === pauseRecoverySequence) pauseRecoveryPending = false;
+  };
 
   try {
     Promise.resolve(DOM.audio.play()).then(() => {
+      clearPending();
       if (sequence !== loadSequence) return;
-      pauseRecoveryPending = false;
       recordPlaybackDiagnostic("unexpected-pause-recovery-success", {
-        attempt: pauseRecoveryAttempts
+        trigger,
+        attempt: pauseRecoveryAttempts,
+        visibility: document.visibilityState
       });
     }).catch(err => {
-      pauseRecoveryPending = false;
+      clearPending();
       recordPlaybackDiagnostic("unexpected-pause-recovery-failed", {
+        trigger,
         attempt: pauseRecoveryAttempts,
         errorName: err?.name || "UnknownError",
-        errorMessage: String(err?.message || err || "Playback request rejected")
+        errorMessage: String(err?.message || err || "Playback request rejected"),
+        visibility: document.visibilityState
       });
     });
   } catch (err) {
-    pauseRecoveryPending = false;
+    clearPending();
     recordPlaybackDiagnostic("unexpected-pause-recovery-failed", {
+      trigger,
       attempt: pauseRecoveryAttempts,
       errorName: err?.name || "UnknownError",
-      errorMessage: String(err?.message || err || "Playback request failed")
+      errorMessage: String(err?.message || err || "Playback request failed"),
+      visibility: document.visibilityState
     });
   }
 }
