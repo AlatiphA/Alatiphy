@@ -995,59 +995,55 @@ function recordPlaybackDiagnostic(type, details = {}) {
     localStorage.setItem(PLAYBACK_DIAGNOSTICS_KEY, JSON.stringify(entries.slice(-120)));
   } catch (err) { console.debug("Playback diagnostic could not be saved", err); }
 }
-function copyPlaybackDiagnostics() {
-  let report;
+function buildPlaybackDiagnosticsReport() {
+  let events = [];
   try {
-    const events = JSON.parse(localStorage.getItem(PLAYBACK_DIAGNOSTICS_KEY) || "[]");
-    report = JSON.stringify({
-      app: "Alatiphy", version: APP_VERSION, exportedAt: new Date().toISOString(),
-      userAgent: navigator.userAgent,
-      standalone: window.matchMedia?.("(display-mode: standalone)")?.matches || navigator.standalone === true,
-      eventCount: Array.isArray(events) ? events.length : 0,
-      events: Array.isArray(events) ? events : []
-    }, null, 2);
-  } catch (err) { report = JSON.stringify({ error: "Could not read playback diagnostics", message: String(err) }); }
-  const button = document.getElementById("copyPlaybackDiagnostics");
-  const showResult = message => {
-    if (!button) return;
-    const original = button.textContent;
-    button.textContent = message;
-    setTimeout(() => { button.textContent = original; }, 2500);
-  };
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(report).then(() => showResult("Diagnostics copied"))
-      .catch(() => { if (window.prompt) window.prompt("Copy playback diagnostics:", report); });
-  } else if (window.prompt) window.prompt("Copy playback diagnostics:", report);
+    const saved = JSON.parse(localStorage.getItem(PLAYBACK_DIAGNOSTICS_KEY) || "[]");
+    if (Array.isArray(saved)) events = saved;
+  } catch (err) {
+    return JSON.stringify({ error: "Could not read playback diagnostics", message: String(err) }, null, 2);
+  }
+  return JSON.stringify({
+    app: "Alatiphy", version: APP_VERSION, exportedAt: new Date().toISOString(),
+    userAgent: navigator.userAgent,
+    standalone: window.matchMedia?.("(display-mode: standalone)")?.matches || navigator.standalone === true,
+    eventCount: events.length,
+    events
+  }, null, 2);
 }
-function downloadPlaybackDiagnostics() {
+
+function showPlaybackDiagnostics(report, message) {
+  const output = document.getElementById("playbackDiagnosticsOutput");
+  const status = document.getElementById("playbackDiagnosticsStatus");
+  if (!output || !status) {
+    alert("The diagnostics display is unavailable. Please reopen About and try again.");
+    return;
+  }
+  output.value = report;
+  output.hidden = false;
+  status.textContent = message;
+  output.focus();
+  output.select();
+  output.setSelectionRange(0, output.value.length);
+}
+
+async function copyPlaybackDiagnostics() {
+  const report = buildPlaybackDiagnosticsReport();
+  showPlaybackDiagnostics(report, "Diagnostics are displayed below. If automatic copying does not work, long-press the text, choose Select all, then Copy.");
   try {
-    const events = JSON.parse(localStorage.getItem(PLAYBACK_DIAGNOSTICS_KEY) || "[]");
-    const report = JSON.stringify({
-      app: "Alatiphy", version: APP_VERSION, exportedAt: new Date().toISOString(),
-      userAgent: navigator.userAgent,
-      standalone: window.matchMedia?.("(display-mode: standalone)")?.matches || navigator.standalone === true,
-      eventCount: Array.isArray(events) ? events.length : 0,
-      events: Array.isArray(events) ? events : []
-    }, null, 2);
-    const blob = new Blob([report], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    link.href = url;
-    link.download = `alatiphy-playback-diagnostics-${stamp}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    const button = document.getElementById("downloadPlaybackDiagnostics");
-    if (button) {
-      const original = button.textContent;
-      button.textContent = "JSON download started";
-      setTimeout(() => { button.textContent = original; }, 2500);
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(report);
+      const status = document.getElementById("playbackDiagnosticsStatus");
+      if (status) status.textContent = "Diagnostics copied. You can paste the text here.";
     }
   } catch (err) {
-    alert("Could not create diagnostics file: " + String(err));
+    // Keep the report visible so Android users can copy it manually.
   }
+}
+
+function downloadPlaybackDiagnostics() {
+  const report = buildPlaybackDiagnosticsReport();
+  showPlaybackDiagnostics(report, "The file download is not supported reliably in this installed app. The diagnostics text is shown below. Long-press, Select all, then Copy, and paste it into this chat.");
 }
 
 document.addEventListener("freeze", () => recordPlaybackDiagnostic("page-freeze", {
@@ -2032,7 +2028,9 @@ function showAbout() {
         <h2 id="playback-diagnostics-heading">Playback diagnostics</h2>
         <p>After playback stops with the screen locked, reopen Alatiphy and copy the diagnostic log.</p>
         <button type="button" id="copyPlaybackDiagnostics" class="playback-diagnostics-btn">Copy playback diagnostics</button>
-        <button type="button" id="downloadPlaybackDiagnostics" class="playback-diagnostics-btn">Download playback diagnostics (.json)</button>
+        <button type="button" id="downloadPlaybackDiagnostics" class="playback-diagnostics-btn">Show diagnostics text</button>
+        <p id="playbackDiagnosticsStatus" class="playback-diagnostics-help" role="status" aria-live="polite"></p>
+        <textarea id="playbackDiagnosticsOutput" class="playback-diagnostics-output" rows="10" readonly hidden aria-label="Playback diagnostics text"></textarea>
       </section>
       <footer class="about-copyright">&copy; 2026 AlatiphA. All rights reserved.</footer>
     </section>`;
