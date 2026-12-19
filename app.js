@@ -1,7 +1,7 @@
 (function(){
 
 // Generated from version.json by tools/release.cjs.
-const APP_VERSION = "7.13.0";
+const APP_VERSION = "7.13.1";
 document.documentElement.dataset.appVersion = APP_VERSION;
 const appVersionLabel = document.getElementById("appVersion");
 if (appVersionLabel) appVersionLabel.textContent = `v${APP_VERSION}`;
@@ -627,7 +627,17 @@ DOM.audio.addEventListener("play", () => {
   savePlaybackPosition();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") savePlaybackPosition();
+  if (document.visibilityState === "hidden") {
+    savePlaybackPosition();
+    // Release the secondary preload request before Android backgrounds the PWA.
+    // The active DOM.audio element is deliberately left untouched.
+    clearPreload();
+    recordPlaybackDiagnostic("page-hidden");
+  } else {
+    recordPlaybackDiagnostic("page-visible");
+    // Re-prepare the next track only after the PWA is active again.
+    if (wantsPlayback && !DOM.audio.paused && !DOM.audio.ended) preloadNextTrack();
+  }
 });
 window.addEventListener("pagehide", savePlaybackPosition);
 
@@ -959,6 +969,28 @@ function playbackStatus(message) {
   const status = document.getElementById("playback-status");
   if (status) status.textContent = message;
 }
+
+const PLAYBACK_DIAGNOSTICS_KEY = "alatiphy_playback_diagnostics_v1";
+function recordPlaybackDiagnostic(type, details = {}) {
+  try {
+    const entries = JSON.parse(localStorage.getItem(PLAYBACK_DIAGNOSTICS_KEY) || "[]");
+    entries.push({
+      type,
+      at: new Date().toISOString(),
+      track: STATE.songs[STATE.currentIndex]?.title || "Unknown",
+      src: loadedSongSrc || "",
+      time: Number.isFinite(DOM.audio.currentTime) ? DOM.audio.currentTime : null,
+      paused: !!DOM.audio.paused,
+      ended: !!DOM.audio.ended,
+      visibility: document.visibilityState || "unknown",
+      wantsPlayback,
+      ...details
+    });
+    localStorage.setItem(PLAYBACK_DIAGNOSTICS_KEY, JSON.stringify(entries.slice(-60)));
+  } catch (err) {
+    console.debug("Playback diagnostic could not be saved", err);
+  }
+}
 function hasSavedAudio(entry) {
   return !!(entry && entry.blob instanceof Blob && entry.blob.size > 0);
 }
@@ -1065,6 +1097,9 @@ async function startTrack(index, resumeTime = 0) {
 /* ===== SILENT BACKGROUND CACHE ===== */
 async function silentCacheSong(song) {
 
+  // Do not run background fetch/IndexedDB work while Android has hidden the PWA.
+  if (document.visibilityState === "hidden") return;
+
   // skip if already downloaded
   if (hasSavedAudio(STATE.downloadedSongs[song.src])) return;
 
@@ -1082,6 +1117,7 @@ async function silentCacheSong(song) {
     });
 
     if (response.status !== 200) return;
+    if (document.visibilityState === "hidden") return;
 
     // bail if user skipped away from this song while fetching
     if (STATE.songs[STATE.currentIndex] !== song) return;
@@ -1095,7 +1131,7 @@ async function silentCacheSong(song) {
     ) return;
 
     const blob = await response.blob();
-    if (!blob || blob.size === 0) return;
+    if (!blob || blob.size === 0 || document.visibilityState === "hidden") return;
 
     await saveSongToDB({
       id: song.src,
@@ -1255,6 +1291,15 @@ DOM.audio.addEventListener("playing", () => {
   playbackStatus(currentUsesLocal ? "Playing from this device" : "Streaming");
 });
 DOM.audio.addEventListener("pause", syncPlaybackUI);
+DOM.audio.addEventListener("pause", () => {
+  if (wantsPlayback && !updatePlayback && !DOM.audio.ended) {
+    recordPlaybackDiagnostic("unexpected-pause");
+  }
+});
+DOM.audio.addEventListener("playing", () => recordPlaybackDiagnostic("playing"));
+DOM.audio.addEventListener("waiting", () => recordPlaybackDiagnostic("waiting"));
+DOM.audio.addEventListener("stalled", () => recordPlaybackDiagnostic("stalled"));
+DOM.audio.addEventListener("suspend", () => recordPlaybackDiagnostic("suspend"));
 DOM.audio.addEventListener("canplay", () => DOM.cover.classList.remove("loading"));
 DOM.audio.addEventListener("waiting", () => playbackStatus("Buffering…"));
 DOM.audio.addEventListener("timeupdate", updateMediaPosition);
@@ -1292,6 +1337,10 @@ function updateRepeatButton() {
 
 /* ===== PRELOAD NEXT TRACK ===== */
 function preloadNextTrack() {
+  if (document.visibilityState === "hidden") {
+    clearPreload();
+    return;
+  }
   const index = getNextIndex("next");
   const song = index === null ? null : STATE.songs[index];
   if (!song) { clearPreload(); return; }
